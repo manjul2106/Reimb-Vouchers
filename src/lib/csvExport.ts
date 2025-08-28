@@ -77,88 +77,44 @@ export function exportVouchersToCSV(vouchers: Voucher[]): void {
 export function exportDebitHeadEmployeeMatrixCSV(vouchers: Voucher[]): void {
   if (vouchers.length === 0) return;
 
-  // Get all unique employees and debit heads
+  // Get all unique employees
   const employees = new Set<string>();
-  const debitHeads = new Set<string>();
   
   vouchers.forEach(voucher => {
     if (voucher.employee?.name) {
       employees.add(voucher.employee.name);
     }
-    voucher.debit_heads.forEach(head => {
-      debitHeads.add(head.head);
-    });
   });
 
   const employeeList = Array.from(employees).sort();
-  const debitHeadList = Array.from(debitHeads).sort();
 
-  // Create a matrix to store totals
-  const matrix = new Map<string, Map<string, number>>();
-  
-  // Initialize matrix
-  debitHeadList.forEach(debitHead => {
-    matrix.set(debitHead, new Map());
-    employeeList.forEach(employee => {
-      matrix.get(debitHead)!.set(employee, 0);
-    });
-  });
-
-  // Populate matrix with data
-  vouchers.forEach(voucher => {
-    const employeeName = voucher.employee?.name;
-    if (!employeeName) return;
-
-    voucher.debit_heads.forEach(head => {
-      const currentAmount = matrix.get(head.head)?.get(employeeName) || 0;
-      matrix.get(head.head)?.set(employeeName, currentAmount + head.amount);
-    });
-  });
-
-  // Calculate totals
-  const employeeTotals = new Map<string, number>();
-  const debitHeadTotals = new Map<string, number>();
-  let grandTotal = 0;
-
-  employeeList.forEach(employee => {
-    employeeTotals.set(employee, 0);
-  });
-
-  debitHeadList.forEach(debitHead => {
-    let debitHeadTotal = 0;
-    employeeList.forEach(employee => {
-      const amount = matrix.get(debitHead)?.get(employee) || 0;
-      debitHeadTotal += amount;
-      employeeTotals.set(employee, (employeeTotals.get(employee) || 0) + amount);
-    });
-    debitHeadTotals.set(debitHead, debitHeadTotal);
-    grandTotal += debitHeadTotal;
-  });
 
   // Create CSV headers
-  const headers = ['Debit Head', ...employeeList, 'Total'];
+  const headers = ['Date', 'Debit Head', ...employeeList];
 
   // Create CSV rows
   const rows: string[][] = [];
   
-  // Add data rows
-  debitHeadList.forEach(debitHead => {
-    const row = [debitHead];
-    employeeList.forEach(employee => {
-      const amount = matrix.get(debitHead)?.get(employee) || 0;
-      row.push(amount > 0 ? amount.toFixed(2) : '0.00');
+  // Generate rows for each debit head in each voucher
+  vouchers.forEach(voucher => {
+    voucher.debit_heads.forEach(debitHead => {
+      const row = [
+        format(new Date(voucher.date), 'dd/MM/yyyy'),
+        debitHead.head
+      ];
+      
+      // Add amounts for each employee
+      employeeList.forEach(employee => {
+        if (voucher.employee?.name === employee) {
+          row.push(debitHead.amount.toFixed(2));
+        } else {
+          row.push('0.00');
+        }
+      });
+      
+      rows.push(row);
     });
-    row.push((debitHeadTotals.get(debitHead) || 0).toFixed(2));
-    rows.push(row);
   });
-
-  // Add total row
-  const totalRow = ['TOTAL'];
-  employeeList.forEach(employee => {
-    totalRow.push((employeeTotals.get(employee) || 0).toFixed(2));
-  });
-  totalRow.push(grandTotal.toFixed(2));
-  rows.push(totalRow);
 
   // Convert to CSV format
   const csvContent = [
@@ -179,7 +135,7 @@ export function exportDebitHeadEmployeeMatrixCSV(vouchers: Voucher[]): void {
   if (link.download !== undefined) {
     const url = URL.createObjectURL(blob);
     link.setAttribute('href', url);
-    link.setAttribute('download', `Debit_Head_Employee_Matrix_${format(new Date(), 'yyyyMMdd')}.csv`);
+    link.setAttribute('download', `Debit_Head_Transactions_by_Employee_${format(new Date(), 'yyyyMMdd')}.csv`);
     link.style.visibility = 'hidden';
     document.body.appendChild(link);
     link.click();
